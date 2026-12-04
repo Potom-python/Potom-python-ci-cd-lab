@@ -1,27 +1,52 @@
+# название workflow
 name: Pipeline
 
+# ключ для запуска workflow
 on:
+  # запуск при push в ветку main
   push:
     branches: [ main ]
+  # запуск при pull request в ветку main
   pull_request:
     branches: [ main ]
 
+# права доступа для workflow
 permissions:
+  # чтение содержимого репозитория
   contents: read
+  # дотсуп к GitHub Packages для публикации пакетов
   packages: write
 
+# определение задач workflow
 jobs:
+  # индентификатор задачи
   ci:
+    # определение среды выполнения задачи(ранера)
     runs-on: ubuntu-latest
+    # определение шагов задачи
     steps:
       - name: Checkout repository
+        # перенос файлов репозитория в раннер
         uses: actions/checkout@v4
 
       - name: Lint HTML
+        # npx - инструмент запуска исполняемых команд из npm-пакетов.
+        # Если необходимого пакета нет, он может загрузить его без глобальной установки.
+        # --yes - параметр позволяет не запрашивать подтверждение установки необходимого пакета.
+        # htmlhint - линтер для проверки HTML-кода по заданным правилам
         run: npx --yes htmlhint index.html
 
       - name: Build and Smoke test container
+
+        # запуск в любой ситуации, даже если предыдущие шаги завершились с ошибкой
         if: always()
+
+        # сборка Docker-образа с тегом test-app:ci из текущей директории
+        # запуск контейнера
+        # sleep 2 - ожидание 2 секунд для запуска контейнера
+        # curl -fsS http://localhost:8080 - отправка HTTP-запроса к контейнеру и получение кода страницы или ошибки
+        # grep -q "Potom-python" - проверка наличия строки "Potom-python" в коде страницы
+        # echo "OK" - вывод сообщения "OK" в случае успешного выполнения всех команд
         run: |
           docker build -t test-app:ci .
           docker run -d --name smoke-container -p 8080:80 test-app:ci
@@ -30,14 +55,20 @@ jobs:
           echo "OK"
 
   release:
+    # Release выполняется только после успешного завершения CI
     needs: ci
+    # запуск задачи release только при пуше в ветку main
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # определение среды выполнения задачи(ранера)
     runs-on: ubuntu-latest
+    # определение шагов задачи
     steps:
       - name: Checkout repository
+        # перенос файлов репозитория в раннер
         uses: actions/checkout@v4
 
       - name: Log in to GHCR
+        # вход в GitHub Container Registry (GHCR) для публикации Docker-образов
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -45,17 +76,24 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract metadata (tags, labels)
+        # формирование метаданных на основе конфигурации action и информации о GitHub-репозитории, коммите и событии запуска.
         id: meta
         uses: docker/metadata-action@v5
         with:
+          # images - указание имени Docker-образа с использованием переменной окружения GitHub
           images: ghcr.io/${{ github.repository }}
+          # tags - указание тегов для Docker-образа
+          # type=raw - указание типа значения как "raw" (необработанное, позволяет задать значение самому)
+          # value=latest - указание значения тега как "latest"
           tags: |
             type=raw,value=latest
 
       - name: Build and push Docker image
+        # сборка и публикация Docker-образа с использованием метаданных (тегов и меток)
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
+          # передача тегов и меток из шага Extract metadata (tags, labels) в шаг Build and push Docker image
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
