@@ -1,67 +1,57 @@
+
 name: Pages
 
-# когда workflow должен запускаться
+# События запуска workflow
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
-# права доступа для workflow
+# Разрешения для workflow
 permissions:
   contents: read
   pages: write
-
-  # доступ к токену OIDC-токен - подтверждает подлинность и происхождение запроса на публикацию
   id-token: write
 
-# Управление одновременными запусками workflow
+# Управление одновременными запусками
 concurrency:
-
-  # Название группы конкурентности
   group: "pages"
-
-  # Не отменять уже выполняющийся workflow при появлении нового запуска
   cancel-in-progress: false
 
-# определение задач workflow
 jobs:
-
-  # задача деплоя на GitHub Pages
-  deploy:
-
-    # Определение окружения развёртывания
-    environment:
-
-      # Название окружения в GitHub
-      name: github-pages
-
-      # Адрес опубликованного сайта,
-      # полученный из выходных данных шага deployment
-      url: ${{ steps.deployment.outputs.page_url }}
-
-    # определение среды выполнения задачи(ранера)
+  # Подготовка артефакта сайта
+  build:
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
 
-        # перенос файлов репозитория в раннер
+    steps:
+      # Получение файлов репозитория
+      - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Получение конфигурации GitHub Pages
       - name: Setup Pages
-
-        # Получение конфигурации и метаданных GitHub Pages
-        # для последующего развёртывания сайта
         uses: actions/configure-pages@v5
 
+      # Создание и загрузка артефакта
       - name: Upload artifact
-
-        # загрузка артефакта (содержимого репозитория) для деплоя на GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
 
+  # Развёртывание сайта
+  deploy:
+    # Запуск после успешного завершения build
+    needs: build
+
+    # Логическое окружение развёртывания
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+      # Публикация ранее загруженного артефакта
       - name: Deploy to Pages
-        # деплой на GitHub Pages с использованием загруженного артефакта
-        # обьявление шага с идентификатором deployment для получения URL страницы после деплоя
         id: deployment
         uses: actions/deploy-pages@v4
